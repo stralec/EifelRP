@@ -18,6 +18,7 @@ const state = {
   trail: [],
   selectedPoiId: null,
   pinKey: "F9",
+  economy: null,
 };
 
 const toastContainer = document.getElementById("toast-container");
@@ -261,6 +262,7 @@ function applyTelemetry(telemetry) {
   radar.setData({ car });
   radar.updateProximityBanner(nearest, car ? car.speed_kmh || 0 : 0);
   poiPanel.setCar(car);
+  window.dispatchEvent(new CustomEvent("nexus:state", { detail: { telemetry, pois: state.pois, economy: state.economy, wsConnected: state.wsConnected } }));
 }
 
 // --- WebSocket connection with automatic reconnect ---
@@ -284,6 +286,7 @@ function connectWebSocket() {
     switch (msg.type) {
       case "init": {
         state.pois = msg.pois || [];
+        state.economy = msg.economy || null;
         state.trail = msg.trail || [];
         if (msg.config?.pin_key) {
           state.pinKey = msg.config.pin_key;
@@ -355,6 +358,7 @@ function connectWebSocket() {
         break;
       }
       case "economy_event": {
+        state.economy = msg.economy || state.economy;
         updateBankPill(msg.economy);
         if (msg.event) {
           const isBlitzer = msg.event.kind === "blitzer";
@@ -366,6 +370,7 @@ function connectWebSocket() {
         break;
       }
       case "economy_updated": {
+        state.economy = msg.economy || state.economy;
         updateBankPill(msg.economy);
         break;
       }

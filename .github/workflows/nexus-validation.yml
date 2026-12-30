@@ -1,0 +1,51 @@
+name: NEXUS OS validation and release build
+on:
+  push:
+    branches: [nexus-os-integration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate-and-package:
+    # The archive is platform-neutral; build it on the more readily available Linux runner.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile Python modules
+        run: python -m compileall -q backend tools
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+          done < <(find frontend/js -type f -name '*.js' -print0)
+      - name: Build clean release archive
+        run: python tools/build_release_zip.py --version v0.3.1-nexus-os
+      - name: Verify save data is excluded
+        shell: bash
+        run: |
+          zip="dist/eifelrp-v0.3.1-nexus-os.zip"
+          entries="$(unzip -Z1 "$zip")"
+          if grep -Eq '(^|/)data/eifel_rpg\.db$' <<< "$entries"; then
+            echo "Release archive must not contain user save data."
+            exit 1
+          fi
+          if ! grep -Eq '(^|/)frontend/js/nexus\.js$' <<< "$entries"; then
+            echo "NEXUS frontend module missing from release archive."
+            exit 1
+          fi
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EifelRP-NEXUS-OS-v0.3.1
+          path: dist/eifelrp-v0.3.1-nexus-os.zip
+          if-no-files-found: error
